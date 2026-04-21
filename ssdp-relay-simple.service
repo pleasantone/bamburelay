@@ -1,0 +1,18 @@
+[Unit]
+Description=SSDP broadcast relay (simple)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=SRC_IFACE=br2
+Environment=DST_IFACE=br0
+EnvironmentFile=-/etc/default/ssdp_relay_simple
+ExecStart=/usr/bin/python3 /root/ssdp_relay_simple.py ${SRC_IFACE} ${DST_IFACE}
+Restart=on-failure
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
