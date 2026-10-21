@@ -30,7 +30,7 @@ The simple version is sufficient for Bambu Studio because Bambu NOTIFY messages 
 - **Linux only** — uses `SO_BINDTODEVICE` (requires `CAP_NET_RAW` / root)
 - **No third-party libraries** — stdlib only
 - **Unidirectional** — src_iface to dst_iface only
-- **Errors logged and continued** — the daemon does not exit on transient send/receive failures
+- **Errors logged and continued** — the daemon does not exit on transient send/receive failures (`ssdp_relay.py` exits after `MAX_RECV_ERRORS` receive errors in a row, so systemd can restart it)
 
 ## Running
 

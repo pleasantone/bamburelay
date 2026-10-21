@@ -40,6 +40,10 @@ BROADCAST_PACKED = socket.inet_aton(BROADCAST_ADDR)
 SSDP_PORTS       = {1990, 2021}
 RELAY_TTL        = 1
 
+# Receive errors in a row before giving up, so a supervisor can restart us
+# instead of the loop spinning on a dead socket.
+MAX_RECV_ERRORS  = 10
+
 # ---------------------------------------------------------------------------
 # Checksum helpers
 # ---------------------------------------------------------------------------
@@ -55,10 +59,15 @@ def _ones_complement_sum(data: bytes) -> int:
 
 
 def _udp_checksum(src_ip: bytes, dst_ip: bytes, udp_segment: bytes) -> int:
-    """Compute the RFC 768 UDP checksum using the IPv4 pseudo-header."""
+    """
+    Compute the RFC 768 UDP checksum using the IPv4 pseudo-header.
+
+    A computed checksum of 0 is sent as 0xFFFF, since 0 on the wire means
+    "no checksum".
+    """
     pseudo = (src_ip + dst_ip
               + struct.pack('!BBH', 0, socket.IPPROTO_UDP, len(udp_segment)))
-    return _ones_complement_sum(pseudo + udp_segment)
+    return _ones_complement_sum(pseudo + udp_segment) or 0xFFFF
 
 # ---------------------------------------------------------------------------
 # Parsed packet types
@@ -294,13 +303,21 @@ def main() -> None:
     log.info('SSDP relay started: %s -> %s  ports=%s  TTL=%d',
                  args.src_iface, args.dst_iface, sorted(SSDP_PORTS), RELAY_TTL)
 
+    recv_errors = 0
     try:
         while True:
             try:
                 data, _ = recv_sock.recvfrom(65535)
-                process_packet(data, send_sock)
             except OSError as exc:
-                log.error('Receive error: %s', exc)
+                recv_errors += 1
+                log.error('Receive error (%d/%d): %s',
+                          recv_errors, MAX_RECV_ERRORS, exc)
+                if recv_errors >= MAX_RECV_ERRORS:
+                    log.critical('Too many receive errors in a row, exiting.')
+                    sys.exit(1)
+                continue
+            recv_errors = 0
+            process_packet(data, send_sock)
     except KeyboardInterrupt:
         log.info('Interrupted – shutting down.')
     finally:
